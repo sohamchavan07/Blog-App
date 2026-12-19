@@ -1,4 +1,4 @@
-FROM ruby:3.3.1
+FROM ruby:3.3.14
 
 # Install dependencies
 RUN apt-get update -qq && apt-get install -y nodejs postgresql-client libjemalloc2 libvips imagemagick
