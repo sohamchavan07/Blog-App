@@ -97,4 +97,41 @@ class PostTest < ActiveSupport::TestCase
     refute new_post.valid?
     assert new_post.errors[:body].any?
   end
+
+  test "visible_to scopes drafts to owner and admin" do
+    owner = users(:one)
+    other = users(:two)
+    admin = User.create!(name: "Admin", email: "admin_vis@example.com", password: "password123", admin: true)
+    draft_post = Post.create!(title: "Owner Draft", body: "<p>Secret</p>", user: owner, status: :draft)
+    published_post = Post.create!(title: "Public Post", body: "<p>Hello</p>", user: owner, status: :published)
+
+    assert_includes Post.visible_to(nil), published_post
+    refute_includes Post.visible_to(nil), draft_post
+
+    assert_includes Post.visible_to(owner), published_post
+    assert_includes Post.visible_to(owner), draft_post
+
+    assert_includes Post.visible_to(other), published_post
+    refute_includes Post.visible_to(other), draft_post
+
+    assert_includes Post.visible_to(admin), published_post
+    assert_includes Post.visible_to(admin), draft_post
+  end
+
+  test "filter_query searches title, action text body, legacy_body, and tags" do
+    user = users(:one)
+    title_post = Post.create!(title: "UniqueTitleToken", body: "<p>alpha</p>", user: user, status: :published)
+    body_post = Post.create!(title: "Plain Title", body: "<p>UniqueBodyToken</p>", user: user, status: :published)
+    legacy_post = Post.create!(title: "Legacy Title", body: "<p>beta</p>", legacy_body: "UniqueLegacyToken", user: user, status: :published)
+    tag = Tag.create!(name: "uniquetagtoken")
+    tag_post = Post.create!(title: "Tagged Title", body: "<p>gamma</p>", user: user, status: :published, tags: [ tag ])
+
+    base = Post.includes(:user, :tags).with_attached_cover_image.with_rich_text_body.visible_to(nil)
+
+    assert_includes base.filter_query("uniquetitletoken"), title_post
+    assert_includes base.filter_query("uniquebodytoken"), body_post
+    assert_includes base.filter_query("uniquelegacytoken"), legacy_post
+    assert_includes base.filter_query("#uniquetagtoken"), tag_post
+    assert_includes base.filter_query(""), title_post
+  end
 end

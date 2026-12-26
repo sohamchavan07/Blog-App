@@ -24,7 +24,13 @@ class Post < ApplicationRecord
     user ? published.or(where(user: user)) : published
   end
 
-  scope :search_text, ->(q) { where("title ILIKE ? OR body ILIKE ?", "%#{q}%", "%#{q}%") }
+  scope :search_text, ->(q) do
+    pattern = "%#{q}%"
+    left_joins(:rich_text_body).where(
+      "posts.title ILIKE :q OR posts.legacy_body ILIKE :q OR action_text_rich_texts.body ILIKE :q",
+      q: pattern
+    )
+  end
 
   scope :search_tag, ->(name) { joins(:tags).where(tags: { name: name }) }
 
