@@ -184,6 +184,6 @@ This document tracks the major steps, features, and fixes implemented during the
 - **Steps Taken**:
     - Updated `config/storage.yml` with cloud credentials.
     - Set `active_storage.service` to the cloud provider in `config/environments/production.rb`.
-    - Configured `default_url_options` with the production host (`blog.sohamchavan.site`).
+    - Configured `default_url_options` with the production host (`blog.sohamcode.online`).
     - Re-enabled `config.force_ssl = true` for secure image delivery.
 - **What to do if images aren't showing**: Ensure the cloud provider credentials are set in environment variables and the `service` is correctly pointed to the cloud in `production.rb`.
