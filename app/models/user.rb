@@ -19,14 +19,32 @@ class User < ApplicationRecord
 
 
   def self.from_omniauth(auth)
-    where(provider: auth.provider, uid: auth.uid).first_or_create do |user|
-      user.email = auth.info.email
-      user.password = Devise.friendly_token[0, 20]
-      user.full_name = auth.info.name # assuming you want to store full name
-      user.avatar_url = auth.info.image # assuming you want to store avatar url
-      # If you are using confirmable and the provider already confirms emails,
-      # uncomment the line below to skip the confirmation emails.
-      # user.skip_confirmation!
+    user = find_by(provider: auth.provider, uid: auth.uid)
+    return user if user
+
+    email = auth.info.email&.downcase&.strip
+    email_verified = auth.dig(:extra, :raw_info, :email_verified) == true
+
+    if email.present? && email_verified
+      existing_user = find_by(email: email)
+      if existing_user && existing_user.provider.blank? && existing_user.uid.blank?
+        existing_user.update(
+          provider: auth.provider,
+          uid: auth.uid,
+          full_name: existing_user.full_name.presence || auth.info.name,
+          avatar_url: existing_user.avatar_url.presence || auth.info.image
+        )
+        return existing_user
+      end
+    end
+
+    create do |u|
+      u.provider = auth.provider
+      u.uid = auth.uid
+      u.email = email
+      u.password = Devise.friendly_token[0, 20]
+      u.full_name = auth.info.name
+      u.avatar_url = auth.info.image
     end
   end
 
