@@ -1,30 +1,20 @@
 class PostsController < ApplicationController
   before_action :authenticate_user!, except: %i[index show]
   before_action :set_post, only: %i[show edit update destroy]
-  before_action :authorize_owner, only: %i[edit update destroy]
+  before_action :authorize_post, only: %i[edit update destroy]
 
   def index
     @posts = Post.includes(:user, :tags).with_attached_cover_image.with_rich_text_body.order(created_at: :desc)
 
-    unless user_signed_in? && current_user.admin?
-      @posts = @posts.published.or(Post.where(user: current_user))
-    end
-
-    if params[:query].present?
-      query = params[:query]
-      if query.start_with?("#")
-        tag_name = query[1..-1]
-        @posts = @posts.joins(:tags).where(tags: { name: tag_name })
-      else
-        @posts = @posts.where("title ILIKE ? OR body ILIKE ?", "%#{query}%", "%#{query}%")
-      end
-    end
+    @posts = @posts.visible_to(current_user)
+    @posts = @posts.filter_query(params[:query]) if params[:query].present?
 
     @pagy, @posts = pagy(@posts)
 
     # HTTP Caching: Only for public users and non-queried requests
     if params[:query].blank? && !user_signed_in?
-      nil if stale?(etag: @posts, last_modified: @posts.maximum(:updated_at), public: true)
+      last_modified = @posts.maximum(:updated_at)
+      nil if stale?(etag: [ @pagy.page, last_modified ], last_modified: last_modified, public: true)
     end
   end
 
@@ -41,7 +31,7 @@ class PostsController < ApplicationController
   end
 
   def edit
-    # Authorization handled by before_action :authorize_owner
+    # Authorization handled by before_action :authorize_post
   end
 
   def create
@@ -74,12 +64,10 @@ class PostsController < ApplicationController
     @post = Post.includes(:user, :tags, comments: :user).with_attached_cover_image.with_rich_text_body.friendly.find(params[:id])
   end
 
-  def authorize_owner
-    redirect_to posts_path, alert: "Not authorized" unless can_manage_post?
-  end
-
-  def can_manage_post?
-    user_signed_in? && (current_user == @post.user || current_user.admin?)
+  def authorize_post
+    PostPolicy.authorize!(@post, current_user)
+  rescue AuthorizationError
+    redirect_to posts_path, alert: "Not authorized"
   end
 
   def post_params
