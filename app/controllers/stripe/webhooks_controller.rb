@@ -1,6 +1,7 @@
 module Stripe
   class WebhooksController < ApplicationController
     skip_before_action :verify_authenticity_token
+    skip_before_action :authorize_request
 
     def create
       payload = request.body.read

@@ -20,7 +20,7 @@ module Api
           pagination: {
             count: @pagy.count,
             page: @pagy.page,
-            items: @pagy.items,
+            items: @pagy.limit,
             pages: @pagy.pages,
             next: @pagy.next,
             prev: @pagy.prev
@@ -57,7 +57,7 @@ module Api
       private
 
       def set_post
-        @post = Post.includes(:user, :tags, comments: :user).find(params[:id])
+        @post = Post.visible_to(@current_user).includes(:user, :tags, comments: :user).friendly.find(params[:id])
       rescue ActiveRecord::RecordNotFound
         render json: { error: "Post not found" }, status: :not_found
       end

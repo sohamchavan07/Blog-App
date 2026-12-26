@@ -61,7 +61,12 @@ class PostsController < ApplicationController
   private
 
   def set_post
-    @post = Post.includes(:user, :tags, comments: :user).with_attached_cover_image.with_rich_text_body.friendly.find(params[:id])
+    @post = Post.visible_to(current_user)
+                .includes(:user, :tags, comments: :user)
+                .with_attached_cover_image
+                .with_rich_text_body
+                .friendly
+                .find(params[:id])
   end
 
   def authorize_post
