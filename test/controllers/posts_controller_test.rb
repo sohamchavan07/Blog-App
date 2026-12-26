@@ -44,6 +44,49 @@ class PostsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Not authorized", flash[:alert]
   end
 
+  test "only owner and admin see edit and delete buttons on show page" do
+    get post_url(@published)
+    assert_response :success
+    assert_not_includes response.body, "Edit Post"
+    assert_not_includes response.body, "Delete Post"
+
+    sign_in @other
+    get post_url(@published)
+    assert_response :success
+    assert_not_includes response.body, "Edit Post"
+    assert_not_includes response.body, "Delete Post"
+
+    sign_out @other
+    sign_in @owner
+    get post_url(@published)
+    assert_response :success
+    assert_includes response.body, "Edit Post"
+    assert_includes response.body, "Delete Post"
+
+    sign_out @owner
+    sign_in @admin
+    get post_url(@published)
+    assert_response :success
+    assert_includes response.body, "Edit Post"
+    assert_includes response.body, "Delete Post"
+  end
+
+  test "conditional get does not return owner page to non-owner" do
+    sign_in @owner
+    get post_url(@published)
+    assert_response :success
+    owner_etag = response.headers["ETag"]
+    assert_includes response.headers["Cache-Control"], "private"
+    assert_includes response.body, "Edit Post"
+
+    sign_out @owner
+    sign_in @other
+    get post_url(@published), headers: { "If-None-Match" => owner_etag }
+    assert_response :success
+    assert_not_includes response.body, "Edit Post"
+    assert_not_includes response.body, "Delete Post"
+  end
+
   test "index text search matches title and action text body" do
     get posts_url, params: { query: "Visible body token" }
     assert_response :success

@@ -22,8 +22,9 @@ class PostsController < ApplicationController
     # Increment views but don't touch updated_at to maintain cache integrity
     @post.increment!(:views_count, touch: false)
 
-    # Check if the post is stale. includes are preloaded in set_post
-    stale?(@post, public: @post.published?)
+    # Include current user and manage permission in ETag so cached responses don't leak across users
+    can_manage = user_signed_in? && (@post.user == current_user || current_user.admin?)
+    stale?(etag: [ @post, current_user&.id, can_manage ], last_modified: @post.updated_at, public: @post.published? && !user_signed_in?)
   end
 
   def new
