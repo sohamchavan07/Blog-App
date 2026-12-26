@@ -36,9 +36,12 @@ module Stripe
 
     private
 
+    def user_for_customer(customer_id)
+      User.find_by(stripe_customer_id: customer_id)
+    end
+
     def handle_subscription_change(subscription)
-      customer_id = subscription.customer
-      user = User.find_by(stripe_customer_id: customer_id)
+      user = user_for_customer(subscription.customer)
 
       if user
         user.update(
@@ -49,8 +52,7 @@ module Stripe
     end
 
     def handle_subscription_deletion(subscription)
-      customer_id = subscription.customer
-      user = User.find_by(stripe_customer_id: customer_id)
+      user = user_for_customer(subscription.customer)
 
       if user
         user.update(

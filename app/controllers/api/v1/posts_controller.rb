@@ -3,22 +3,12 @@ module Api
     class PostsController < ApplicationController
       # authorize_request is already called in ApplicationController for JSON requests
       before_action :set_post, only: [ :show, :update, :destroy ]
+      before_action :authorize_api_post, only: [ :update, :destroy ]
 
       def index
         @posts = Post.order(created_at: :desc)
-
-        # Filter out draft posts unless the user is the owner or an admin
-        @posts = @posts.where(status: :published).or(Post.where(user: @current_user))
-
-        if params[:query].present?
-          query = params[:query]
-          if query.start_with?("#")
-            tag_name = query[1..-1]
-            @posts = @posts.joins(:tags).where(tags: { name: tag_name })
-          else
-            @posts = @posts.where("title ILIKE ? OR body ILIKE ?", "%#{query}%", "%#{query}%")
-          end
-        end
+        @posts = @posts.visible_to(@current_user)
+        @posts = @posts.filter_query(params[:query]) if params[:query].present?
 
         @pagy, @posts = pagy(@posts)
 
@@ -52,32 +42,30 @@ module Api
       end
 
       def update
-        if @post.user == @current_user || @current_user.admin?
-          if @post.update(post_params)
-            render json: @post.as_json(only: [ :id, :title, :body, :created_at ])
-          else
-            render json: { errors: @post.errors.full_messages }, status: :unprocessable_entity
-          end
+        if @post.update(post_params)
+          render json: @post.as_json(only: [ :id, :title, :body, :created_at ])
         else
-          render json: { error: "Not authorized" }, status: :forbidden
+          render json: { errors: @post.errors.full_messages }, status: :unprocessable_entity
         end
       end
 
       def destroy
-        if @post.user == @current_user || @current_user.admin?
-          @post.destroy
-          head :no_content
-        else
-          render json: { error: "Not authorized" }, status: :forbidden
-        end
+        @post.destroy
+        head :no_content
       end
 
       private
 
       def set_post
-        @post = Post.find(params[:id])
+        @post = Post.includes(:user, :tags, comments: :user).find(params[:id])
       rescue ActiveRecord::RecordNotFound
         render json: { error: "Post not found" }, status: :not_found
+      end
+
+      def authorize_api_post
+        PostPolicy.authorize!(@post, @current_user)
+      rescue AuthorizationError
+        render json: { error: "Not authorized" }, status: :forbidden
       end
 
       def post_params

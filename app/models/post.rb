@@ -18,6 +18,26 @@ class Post < ApplicationRecord
 
   enum :status, { draft: 0, published: 1 }, default: :draft
 
+  scope :visible_to, ->(user) do
+    return all if user&.admin?
+
+    user ? published.or(where(user: user)) : published
+  end
+
+  scope :search_text, ->(q) { where("title ILIKE ? OR body ILIKE ?", "%#{q}%", "%#{q}%") }
+
+  scope :search_tag, ->(name) { joins(:tags).where(tags: { name: name }) }
+
+  scope :filter_query, ->(query) do
+    return all if query.blank?
+
+    if query.start_with?("#")
+      search_tag(query[1..-1])
+    else
+      search_text(query)
+    end
+  end
+
   after_initialize :set_defaults, if: :new_record?
 
   validates :title, presence: true
@@ -27,30 +47,16 @@ class Post < ApplicationRecord
 
   def reading_time
     words_per_minute = 200
-    content = begin
-      body.to_plain_text
-    rescue StandardError
-      # Fallback to the legacy column if ActionText is broken or missing
-      legacy_body.to_s
-    end
-    words = content.to_s.split.size
+    words = plain_text.to_s.split.size
     [ 1, (words.to_f / words_per_minute).ceil ].max
   end
 
   def summary
-    begin
-      body.to_plain_text.presence || legacy_body.to_s
-    rescue StandardError
-      legacy_body.to_s
-    end
+    plain_text.presence || legacy_body.to_s
   end
 
   def plain_text_summary
-    begin
-      body.to_plain_text
-    rescue StandardError
-      legacy_body.to_s
-    end
+    plain_text
   end
 
   def tag_list
@@ -58,12 +64,22 @@ class Post < ApplicationRecord
   end
 
   def tag_list=(names)
-    self.tags = names.split(",").map do |n|
-      Tag.where(name: n.strip).first_or_create!
+    parsed_names = Array(names).flat_map { |entry| entry.to_s.split(",") }.map(&:strip).reject(&:blank?).uniq
+
+    ActiveRecord::Base.transaction do
+      self.tags = parsed_names.map do |name|
+        Tag.find_or_create_by!(name: name)
+      end
     end
   end
 
   private
+
+  def plain_text
+    body.to_plain_text
+  rescue StandardError
+    legacy_body.to_s
+  end
 
   def set_defaults
     self.views_count ||= 0

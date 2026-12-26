@@ -10,9 +10,10 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_08_13_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_101500) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+  enable_extension "pg_trgm"
 
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
@@ -88,6 +89,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_08_13_000000) do
     t.index ["created_at"], name: "index_posts_on_created_at"
     t.index ["slug"], name: "index_posts_on_slug", unique: true
     t.index ["status"], name: "index_posts_on_status"
+    t.index ["title"], name: "idx_posts_title_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["user_id"], name: "index_posts_on_user_id"
   end
 
